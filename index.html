@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>TONIX FILTERS | ANNANU VANDADU – Premium Snap Camera</title>
+  <!-- Font Awesome & Google Fonts -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;600;700;800&display=swap" rel="stylesheet">
+  <!-- face-api.js for face tracking -->
+  <script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      background: #000;
+      font-family: 'Inter', sans-serif;
+      overflow: hidden;
+      height: 100vh;
+      width: 100vw;
+      position: fixed;
+    }
+    /* Fullscreen camera container */
+    .camera-container {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      background: #000;
+      overflow: hidden;
+    }
+    canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    /* Overlay UI */
+    .ui-overlay {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: linear-gradient(to top, rgba(0,0,0,0.7) 0%, rgba(0,0,0,0) 100%);
+      padding: 20px 16px 30px;
+      z-index: 20;
+      pointer-events: none;
+    }
+    /* Filter carousel (horizontal scroll) */
+    .filter-carousel {
+      pointer-events: auto;
+      overflow-x: auto;
+      overflow-y: hidden;
+      white-space: nowrap;
+      scrollbar-width: thin;
+      padding: 10px 0 20px;
+      margin-bottom: 20px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .filter-carousel::-webkit-scrollbar {
+      height: 3px;
+    }
+    .filter-carousel::-webkit-scrollbar-track {
+      background: #333;
+      border-radius: 10px;
+    }
+    .filter-carousel::-webkit-scrollbar-thumb {
+      background: #ffaa44;
+      border-radius: 10px;
+    }
+    .filter-item {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 0 8px;
+      cursor: pointer;
+      transition: transform 0.2s;
+    }
+    .filter-item.active {
+      transform: scale(1.08);
+    }
+    .filter-preview {
+      width: 70px;
+      height: 70px;
+      border-radius: 30px;
+      background: #1e1e2e;
+      border: 2px solid rgba(255,170,68,0.5);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 32px;
+      transition: all 0.2s;
+      overflow: hidden;
+    }
+    .filter-item.active .filter-preview {
+      border-color: #ffaa44;
+      box-shadow: 0 0 15px #ffaa44;
+      background: #2a2a3a;
+    }
+    .filter-name {
+      font-size: 11px;
+      margin-top: 6px;
+      color: white;
+      text-shadow: 0 1px 2px black;
+      font-weight: 500;
+    }
+    /* Action buttons */
+    .action-buttons {
+      display: flex;
+      justify-content: center;
+      gap: 25px;
+      margin-bottom: 20px;
+      pointer-events: auto;
+    }
+    .circle-btn {
+      width: 70px;
+      height: 70px;
+      border-radius: 50%;
+      background: rgba(0,0,0,0.6);
+      backdrop-filter: blur(10px);
+      border: 2px solid white;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 28px;
+      color: white;
+      cursor: pointer;
+      transition: 0.2s;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+    }
+    .snap-btn {
+      background: #ffaa44;
+      border-color: #ffdd99;
+      color: #1e1a1a;
+      width: 80px;
+      height: 80px;
+      font-size: 34px;
+    }
+    .snap-btn:active { transform: scale(0.94); }
+    .mirror-btn:active, .gallery-btn:active { transform: scale(0.95); }
+    /* Gallery panel (slide up) */
+    .gallery-panel {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: rgba(10,10,20,0.95);
+      backdrop-filter: blur(20px);
+      border-radius: 30px 30px 0 0;
+      transform: translateY(100%);
+      transition: transform 0.3s cubic-bezier(0.2, 0.9, 0.4, 1.1);
+      z-index: 30;
+      padding: 20px;
+      max-height: 70vh;
+      overflow-y: auto;
+      pointer-events: auto;
+    }
+    .gallery-panel.open {
+      transform: translateY(0);
+    }
+    .gallery-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 15px;
+      color: white;
+      font-weight: 600;
+    }
+    .close-gallery {
+      background: none;
+      border: none;
+      color: #ffaa44;
+      font-size: 24px;
+      cursor: pointer;
+    }
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+      gap: 12px;
+    }
+    .gallery-img {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      object-fit: cover;
+      border-radius: 20px;
+      border: 2px solid #ffaa66;
+      cursor: pointer;
+      transition: 0.1s;
+    }
+    /* camera access overlay */
+    .access-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: #0a0c18;
+      z-index: 100;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 30px;
+      text-align: center;
+      padding: 20px;
+    }
+    .allow-cam-btn {
+      background: linear-gradient(135deg, #ffaa44, #ff7710);
+      border: none;
+      padding: 16px 32px;
+      border-radius: 60px;
+      font-size: 1.4rem;
+      font-weight: bold;
+      color: #121212;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      cursor: pointer;
+      box-shadow: 0 0 20px #ffaa4480;
+    }
+    .status-text {
+      color: #ffddbb;
+      font-size: 0.9rem;
+    }
+    @media (max-width: 600px) {
+      .filter-preview { width: 60px; height: 60px; font-size: 28px; }
+      .circle-btn { width: 60px; height: 60px; font-size: 24px; }
+      .snap-btn { width: 70px; height: 70px; font-size: 30px; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="camera-container">
+  <canvas id="cameraCanvas"></canvas>
+  <div class="ui-overlay">
+    <div class="filter-carousel" id="filterCarousel"></div>
+    <div class="action-buttons">
+      <div class="circle-btn mirror-btn" id="mirrorBtn"><i class="fas fa-exchange-alt"></i></div>
+      <div class="circle-btn snap-btn" id="snapBtn"><i class="fas fa-camera"></i></div>
+      <div class="circle-btn gallery-btn" id="galleryBtn"><i class="fas fa-images"></i></div>
+    </div>
+  </div>
+</div>
+
+<div class="gallery-panel" id="galleryPanel">
+  <div class="gallery-header">
+    <span><i class="fas fa-camera-retro"></i> SNAP GALLERY</span>
+    <button class="close-gallery" id="closeGalleryBtn"><i class="fas fa-times"></i></button>
+  </div>
+  <div class="gallery-grid" id="galleryGrid"></div>
+  <div style="text-align:center; margin-top:12px;">
+    <button id="clearAllSnaps" style="background:#ff4444; border:none; padding:8px 18px; border-radius:40px; color:white;">Clear All</button>
+  </div>
+</div>
+
+<div class="access-overlay" id="accessOverlay">
+  <div style="font-size:3rem;">📸</div>
+  <h2 style="color:white;">TONIX FILTERS</h2>
+  <p style="color:#ffddbb;">✨ Premium Snap Camera ✨</p>
+  <button id="requestCameraBtn" class="allow-cam-btn"><i class="fas fa-camera"></i> ALLOW CAMERA</button>
+  <div class="status-text">Tap & grant permission for face filters</div>
+</div>
+
+<script>
+  // ---------- DEFINE 15 FILTERS (Color + AR Stickers) ----------
+  const FILTERS = [
+    { id:0, name:"NORMAL", icon:"✨", type:"color", style:"none", sticker:null },
+    { id:1, name:"VINTAGE", icon:"📻", type:"color", style:"sepia(0.6) contrast(1.2) brightness(0.95)", sticker:null },
+    { id:2, name:"NOIR", icon:"🎬", type:"color", style:"grayscale(0.9) contrast(1.4)", sticker:null },
+    { id:3, name:"SUMMER", icon:"☀️", type:"color", style:"brightness(1.1) saturate(1.4) hue-rotate(-5deg)", sticker:null },
+    { id:4, name:"NEON", icon:"💜", type:"color", style:"hue-rotate(240deg) saturate(2) contrast(1.2)", sticker:null },
+    { id:5, name:"DREAM", icon:"🌙", type:"color", style:"blur(2px) brightness(1.05)", sticker:null },
+    { id:6, name:"🐶 DOG", icon:"🐶", type:"ar", sticker:"dog", style:"none" },
+    { id:7, name:"😺 CAT", icon:"🐱", type:"ar", sticker:"cat" },
+    { id:8, name:"🐼 PANDA", icon:"🐼", type:"ar", sticker:"panda" },
+    { id:9, name:"🤓 NERD", icon:"🤓", type:"ar", sticker:"glasses" },
+    { id:10, name:"👑 CROWN", icon:"👑", type:"ar", sticker:"crown" },
+    { id:11, name:"😂 CLOWN", icon:"🤡", type:"ar", sticker:"clown" },
+    { id:12, name:"🧔 MUSTACHE", icon:"🧔", type:"ar", sticker:"mustache" },
+    { id:13, name:"🐰 BUNNY", icon:"🐰", type:"ar", sticker:"bunny" },
+    { id:14, name:"👽 ALIEN", icon:"👽", type:"ar", sticker:"alien" }
+  ];
+
+  // DOM elements
+  const canvas = document.getElementById('cameraCanvas');
+  const ctx = canvas.getContext('2d');
+  const filterCarousel = document.getElementById('filterCarousel');
+  const snapBtn = document.getElementById('snapBtn');
+  const mirrorBtn = document.getElementById('mirrorBtn');
+  const galleryBtn = document.getElementById('galleryBtn');
+  const galleryPanel = document.getElementById('galleryPanel');
+  const closeGalleryBtn = document.getElementById('closeGalleryBtn');
+  const galleryGrid = document.getElementById('galleryGrid');
+  const clearAllBtn = document.getElementById('clearAllSnaps');
+  const accessOverlay = document.getElementById('accessOverlay');
+  const requestCamBtn = document.getElementById('requestCameraBtn');
+
+  let currentFilter = FILTERS[0];
+  let mirror = true;        // selfie mirror
+  let videoElement = null;
+  let stream = null;
+  let animationId = null;
+  let snapHistory = [];     // dataURLs
+  let cameraActive = false;
+  let faceDetectionModel = null;
+  let faces = [];           // detected face boxes + landmarks
+
+  // ---------- LOAD FACE-API MODELS ----------
+  async function loadFaceModels() {
+    try {
+      const MODEL_URL = 'https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/models/';
+      await faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL);
+      await faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL);
+      console.log('face models ready');
+      startFaceDetection();
+    } catch(e) { console.warn("face model error, stickers may not track", e); }
+  }
+
+  async function detectLoop() {
+    if (!cameraActive || !videoElement || videoElement.readyState !== 4) {
+      requestAnimationFrame(() => setTimeout(detectLoop, 200));
+      return;
+    }
+    try {
+      const detections = await faceapi.detectAllFaces(videoElement, new faceapi.TinyFaceDetectorOptions()).withFaceLandmarks();
+      faces = detections;
+    } catch(e) { faces = []; }
+    setTimeout(detectLoop, 100);
+  }
+  function startFaceDetection() { detectLoop(); }
+
+  // ---------- CAMERA INIT (called after user clicks allow) ----------
+  async function startCamera() {
+    try {
+      const newStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }
+      });
+      stream = newStream;
+      videoElement = document.createElement('video');
+      videoElement.srcObject = stream;
+      videoElement.setAttribute('playsinline', true);
+      videoElement.autoplay = true;
+      videoElement.muted = true;
+      await videoElement.play();
+      
+      videoElement.onloadedmetadata = () => {
+        canvas.width = videoElement.videoWidth;
+        canvas.height = videoElement.videoHeight;
+        cameraActive = true;
+        accessOverlay.style.display = 'none';
+        loadFaceModels();   // start face detection
+        startRenderLoop();
+      };
+    } catch(err) {
+      alert("Camera permission denied or not available. Please allow and retry.");
+      console.error(err);
+    }
+  }
+
+  // ---------- RENDER LOOP (video + color filter + AR stickers) ----------
+  function drawFrame() {
+    if (!cameraActive || !videoElement || videoElement.readyState < 2) {
+      animationId = requestAnimationFrame(drawFrame);
+      return;
+    }
+    if (canvas.width !== videoElement.videoWidth && videoElement.videoWidth) {
+      canvas.width = videoElement.videoWidth;
+      canvas.height = videoElement.videoHeight;
+    }
+    // apply color filter
+    ctx.filter = (currentFilter.type === 'color') ? currentFilter.style : 'none';
+    ctx.save();
+    if (mirror) {
+      ctx.translate(canvas.width, 0);
+      ctx.scale(-1, 1);
+    }
+    ctx.drawImage(videoElement, 0, 0, canvas.width, canvas.height);
+    ctx.restore();
+    
+    // draw AR sticker if needed and face detected
+    if (currentFilter.type === 'ar' && currentFilter.sticker && faces.length > 0) {
+      const face = faces[0]; // first face
+      if (face && face.landmarks) {
+        drawStickerOnFace(face, currentFilter.sticker);
+      }
+    }
+    animationId = requestAnimationFrame(drawFrame);
+  }
+  function startRenderLoop() {
+    if (animationId) cancelAnimationFrame(animationId);
+    animationId = requestAnimationFrame(drawFrame);
+  }
+
+  // ----- STICKER DRAWING USING FACE LANDMARKS (realistic tracking) -----
+  function drawStickerOnFace(face, type) {
+    const landmarks = face.landmarks.positions;
+    if (!landmarks.length) return;
+    const leftEye = landmarks[36];
+    const rightEye = landmarks[45];
+    const nose = landmarks[30];
+    const mouth = landmarks[54];
+    const leftCheek = landmarks[1];
+    const rightCheek = landmarks[15];
+    const eyeDist = Math.hypot(leftEye.x - rightEye.x, leftEye.y - rightEye.y);
+    const centerX = (leftEye.x + rightEye.x) / 2;
+    const centerY = (leftEye.y + rightEye.y) / 2;
+    
+    ctx.save();
+    // if mirror active, we need to invert sticker coordinates because canvas is drawn mirrored
+    if (mirror) {
+      ctx.translate(canvas.width, 0);
+      ctx.scale(-1, 1);
+    }
+    // now draw all stickers relative to original face coordinates (already matching)
+    if (type === 'dog') {
+      ctx.fillStyle = "#b87c4a";
+      ctx.beginPath(); ctx.ellipse(leftCheek.x-15, leftCheek.y-20, 22, 28, -0.2, 0, 2*Math.PI); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(rightCheek.x+15, rightCheek.y-20, 22, 28, 0.2, 0, 2*Math.PI); ctx.fill();
+      ctx.fillStyle = "#2c2c2c";
+      ctx.beginPath(); ctx.ellipse(nose.x, nose.y+4, 12, 10, 0, 0, 2*Math.PI); ctx.fill();
+      ctx.fillStyle = "#ff6b6b";
+      ctx.beginPath(); ctx.ellipse(mouth.x, mouth.y+8, 12, 9, 0, 0, 2*Math.PI); ctx.fill();
+      ctx.fillStyle = "#fff";
+      ctx.beginPath(); ctx.arc(leftEye.x-3, leftEye.y-2, 8, 0, 2*Math.PI); ctx.fill();
+      ctx.beginPath(); ctx.arc(rightEye.x+3, rightEye.y-2, 8, 0, 2*Math.PI); ctx.fill();
+      ctx.fillStyle = "#000";
+      ctx.beginPath(); ctx.arc(leftEye.x-4, leftEye.y-3, 3, 0, 2*Math.PI); ctx.fill();
+      ctx.beginPath(); ctx.arc(rightEye.x+2, rightEye.y-3, 3, 0, 2*Math.PI); ctx.fill();
+    } 
+    else if (type === 'cat') {
+      ctx.fillStyle = "#f7c56e";
+      ctx.beginPath(); ctx.moveTo(leftCheek.x-16, leftCheek.y-25); ctx.lineTo(leftCheek.x-5, leftCheek.y-45); ctx.lineTo(leftCheek.x+4, leftCheek.y-25); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(rightCheek.x+16, rightCheek.y-25); ctx.lineTo(rightCheek.x+5, rightCheek.y-45); ctx.lineTo(rightCheek.x-4, rightCheek.y-25); ctx.fill();
+      ctx.fillStyle = "#ff9898";
+      ctx.beginPath(); ctx.ellipse(nose.x, nose.y+3, 8, 7, 0, 0, 2*Math.PI); ctx.fill();
+      ctx.fillStyle = "#000";
+      ctx.beginPath(); ctx.arc(leftEye.x-3, leftEye.y-2, 6, 0, 2*Math.PI); ctx.fill();
+      ctx.beginPath(); ctx.arc(rightEye.x+3, rightEye.y-2, 6, 0, 2*Math.PI); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(nose.x-8, nose.y-3); ctx.lineTo(nose.x-20, nose.y-12); ctx.lineWidth=2; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(nose.x+8, nose.y-3); ctx.lineTo(nose.x+20, nose.y-12); ctx.stroke();
+    }
+    else if (type === 'panda') {
+      ctx.fillStyle = "#000";
+      ctx.beginPath(); ctx.ellipse(leftEye.x-6, leftEye.y-2, 14, 18, 0, 0, 2*Math.PI); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(rightEye.x+6, rightEye.y-2, 14, 18, 0, 0, 2*Math.PI); ctx.fill();
+      ctx.fillStyle = "#fff";
+      ctx.beginPath(); ctx.arc(leftEye.x-6, leftEye.y-1, 6, 0, 2*Math.PI); ctx.fill();
+      ctx.beginPath(); ctx.arc(rightEye.x+6, rightEye.y-1, 6, 0, 2*Math.PI); ctx.fill();
+      ctx.fillStyle = "#222";
+      ctx.beginPath(); ctx.arc(leftEye.x-8, leftEye.y-2, 3, 0, 2*Math.PI); ctx.fill();
+      ctx.beginPath(); ctx.arc(rightEye.x+4, rightEye.y-2, 3, 0, 2*Math.PI); ctx.fill();
+    }
+    else if (type === 'glasses') {
+      ctx.strokeStyle = "#1e3c5c";
+      ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.ellipse(leftEye.x-4, leftEye.y-1, 20, 18, 0, 0, 2*Math.PI); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(rightEye.x+4, rightEye.y-1, 20, 18, 0, 0, 2*Math.PI); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(leftEye.x+14, leftEye.y-1); ctx.lineTo(rightEye.x-14, rightEye.y-1); ctx.stroke();
+      ctx.fillStyle = "#5c3a1a";
+      ctx.fillRect(nose.x-18, nose.y+8, 36, 8);
+    }
+    else if (type === 'crown') {
+      ctx.fillStyle = "#FFD966";
+      ctx.beginPath();
+      ctx.moveTo(centerX-38, centerY-35);
+      ctx.lineTo(centerX-20, centerY-60);
+      ctx.lineTo(centerX, centerY-48);
+      ctx.lineTo(centerX+20, centerY-60);
+      ctx.lineTo(centerX+38, centerY-35);
+      ctx.fill();
+      for(let i=-25;i<=25;i+=12){ ctx.fillStyle="#E63946"; ctx.beginPath(); ctx.arc(centerX+i, centerY-48, 5, 0, 2*Math.PI); ctx.fill(); }
+    }
+    else if (type === 'clown') {
+      ctx.fillStyle = "#E34234";
+      ctx.beginPath(); ctx.arc(nose.x, nose.y+6, 18, 0, 2*Math.PI); ctx.fill();
+      ctx.fillStyle = "#fff";
+      ctx.beginPath(); ctx.ellipse(leftEye.x-4, leftEye.y-1, 14, 12, 0, 0, 2*Math.PI); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(rightEye.x+4, rightEye.y-1, 14, 12, 0, 0, 2*Math.PI); ctx.fill();
+      ctx.fillStyle = "#000";
+      ctx.beginPath(); ctx.arc(leftEye.x-5, leftEye.y-2, 5, 0, 2*Math.PI); ctx.fill();
+      ctx.beginPath(); ctx.arc(rightEye.x+3, rightEye.y-2, 5, 0, 2*Math.PI); ctx.fill();
+    }
+    else if (type === 'mustache') {
+      ctx.fillStyle = "#4a2e1e";
+      ctx.beginPath(); ctx.ellipse(nose.x, nose.y+15, 32, 16, 0.1, 0, 2*Math.PI); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(nose.x-22, nose.y+10); ctx.lineTo(nose.x-45, nose.y+2); ctx.lineWidth=8; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(nose.x+22, nose.y+10); ctx.lineTo(nose.x+45, nose.y+2); ctx.stroke();
+    }
+    else if (type === 'bunny') {
+      ctx.fillStyle = "#e8d4b0";
+      ctx.fillRect(leftCheek.x-20, leftCheek.y-55, 22, 55);
+      ctx.fillRect(rightCheek.x-2, rightCheek.y-55, 22, 55);
+      ctx.fillStyle = "#ffb7c5";
+      ctx.fillRect(leftCheek.x-16, leftCheek.y-52, 14, 35);
+      ctx.fillRect(rightCheek.x+2, rightCheek.y-52, 14, 35);
+      ctx.fillStyle = "#f3b0a0";
+      ctx.beginPath(); ctx.ellipse(nose.x, nose.y+8, 12, 10, 0, 0, 2*Math.PI); ctx.fill();
+    }
+    else if (type === 'alien') {
+      ctx.fillStyle = "#8fcf9d";
+      ctx.beginPath(); ctx.moveTo(leftCheek.x-18, leftCheek.y-32); ctx.lineTo(leftCheek.x-38, leftCheek.y-60); ctx.lineTo(leftCheek.x-4, leftCheek.y-48); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(rightCheek.x+18, rightCheek.y-32); ctx.lineTo(rightCheek.x+38, rightCheek.y-60); ctx.lineTo(rightCheek.x+4, rightCheek.y-48); ctx.fill();
+      ctx.fillStyle = "#2d6a4f";
+      ctx.beginPath(); ctx.arc(leftEye.x-6, leftEye.y-5, 14, 0, 2*Math.PI); ctx.fill();
+      ctx.beginPath(); ctx.arc(rightEye.x+6, rightEye.y-5, 14, 0, 2*Math.PI); ctx.fill();
+      ctx.fillStyle = "white";
+      ctx.beginPath(); ctx.arc(leftEye.x-8, leftEye.y-7, 5, 0, 2*Math.PI); ctx.fill();
+      ctx.beginPath(); ctx.arc(rightEye.x+4, rightEye.y-7, 5, 0, 2*Math.PI); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // ---------- SNAPSHOT & GALLERY ----------
+  function takeSnapshot() {
+    if (!cameraActive) return;
+    const snapshot = canvas.toDataURL('image/png');
+    snapHistory.unshift(snapshot);
+    if (snapHistory.length > 20) snapHistory.pop();
+    updateGalleryGrid();
+    // brief haptic feedback
+    let statusDiv = document.createElement('div');
+    statusDiv.innerText = "📸 Snap Saved!";
+    statusDiv.style.position = "fixed"; statusDiv.style.bottom="120px"; statusDiv.style.left="50%"; statusDiv.style.transform="translateX(-50%)"; statusDiv.style.background="#ffaa44"; statusDiv.style.padding="6px 16px"; statusDiv.style.borderRadius="40px"; statusDiv.style.color="#121212"; statusDiv.style.fontWeight="bold"; statusDiv.style.zIndex="200"; statusDiv.style.fontSize="14px";
+    document.body.appendChild(statusDiv);
+    setTimeout(()=>statusDiv.remove(), 1200);
+  }
+
+  function updateGalleryGrid() {
+    if (snapHistory.length === 0) {
+      galleryGrid.innerHTML = '<div style="color:#aaa; text-align:center; grid-column:1/-1;">✨ No snaps yet ✨</div>';
+      return;
+    }
+    let html = '';
+    snapHistory.forEach((src, i) => {
+      html += `<img class="gallery-img" src="${src}" data-index="${i}" />`;
+    });
+    galleryGrid.innerHTML = html;
+    document.querySelectorAll('.gallery-img').forEach(img => {
+      img.addEventListener('click', (e) => {
+        const src = img.src;
+        const a = document.createElement('a');
+        a.href = src;
+        a.download = `tonix_${Date.now()}.png`;
+        a.click();
+      });
+    });
+  }
+  function clearAllSnaps() { snapHistory = []; updateGalleryGrid(); }
+
+  // ---------- FILTER UI (HORIZONTAL SCROLL) ----------
+  function buildFilterCarousel() {
+    filterCarousel.innerHTML = '';
+    FILTERS.forEach((filter, idx) => {
+      const div = document.createElement('div');
+      div.className = `filter-item ${currentFilter.id === filter.id ? 'active' : ''}`;
+      div.innerHTML = `
+        <div class="filter-preview"><span style="font-size:2rem;">${filter.icon}</span></div>
+        <div class="filter-name">${filter.name}</div>
+      `;
+      div.onclick = () => {
+        document.querySelectorAll('.filter-item').forEach(el => el.classList.remove('active'));
+        div.classList.add('active');
+        currentFilter = filter;
+      };
+      filterCarousel.appendChild(div);
+    });
+  }
+
+  // ---------- EVENT LISTENERS ----------
+  requestCamBtn.onclick = () => { startCamera(); };
+  snapBtn.onclick = takeSnapshot;
+  mirrorBtn.onclick = () => { mirror = !mirror; mirrorBtn.style.opacity = mirror ? "1" : "0.7"; };
+  galleryBtn.onclick = () => { galleryPanel.classList.add('open'); updateGalleryGrid(); };
+  closeGalleryBtn.onclick = () => { galleryPanel.classList.remove('open'); };
+  clearAllBtn.onclick = clearAllSnaps;
+
+  buildFilterCarousel();
+  // initial fallback drawing
+  ctx.fillStyle = "#0a0c18";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+</script>
+</body>
+</html>
